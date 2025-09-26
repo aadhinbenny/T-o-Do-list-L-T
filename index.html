@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>To-Do App</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body {
+font-family: 'Ubuntu', sans-serif;
+background: #000000;
+color: #ffffff;
+/* Starfield Animation */
+background-image:
+radial-gradient(ellipse at 20% 80%, rgba(0, 0, 0, 0.1) 0%, transparent 70%),
+radial-gradient(ellipse at 80% 20%, #000000 0%, transparent 70%),
+radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0.1) 0%, transparent 70%);
+background-size: 150vw 150vh, 200vw 200vh, 100vw 100vh;
+background-position: 50% 50%, 80% 20%, 30% 70%;
+animation: animate-bg 30s infinite alternate ease-in-out;
+}
+
+@keyframes animate-bg {
+0% {
+background-position: 50% 50%, 80% 20%, 30% 70%;
+}
+100% {
+background-position: 0% 100%, 100% 0%, 70% 30%;
+}
+}
+
+.container {
+width: 95%;
+max-width: 1200px;
+height: 90vh;
+max-height: 800px;
+background: rgba(41, 8, 8, 0.268);
+border: 1px solid rgba(234, 14, 14, 0.1);
+backdrop-filter: blur(10px);
+box-shadow: 0 10px 30px rgb(107, 39, 39);
+}
+/* Ensure panels can scroll properly on smaller screens */
+.left-panel, .right-panel {
+background: rgba(255, 255, 255, 0.05);
+border: 1px solid rgba(241, 0, 0, 0.1);
+overflow-y: auto;
+min-height: 0; /* Ensures flex container respects overflow */
+}
+.calendar-grid div {
+transition: background-color 0.2s, transform 0.2s;
+}
+.calendar-grid div.active {
+background-color: #000000cf;
+}
+.calendar-grid div.today {
+border: 2px solid #000000;
+}
+.task-item {
+animation: pop-in 0.3s forwards;
+transition: opacity 0.3s, transform 0.3s;
+}
+@keyframes pop-in {
+0% { transform: scale(0.5); opacity: 0; }
+100% { transform: scale(1); opacity: 1; }
+}
+.task-item.completed {
+opacity: 0.6;
+text-decoration: line-through;
+}
+.task-item.deleting {
+animation: fade-out 0.3s forwards;
+}
+@keyframes fade-out {
+from { opacity: 1; transform: scale(1); }
+to { opacity: 0; transform: scale(0.9); }
+}
+.animated-btn:active {
+transform: scale(0.95);
+transition: transform 0.1s;
+}
+
+.badge-pop {
+animation: badge-pop 0.5s forwards;
+}
+
+@keyframes badge-pop {
+0% { transform: scale(0); opacity: 0; }
+50% { transform: scale(1.5); opacity: 1; }
+100% { transform: scale(1); }
+}
+</style>
+</head>
+<body class="flex justify-center items-center min-h-screen p-4">
+
+<div class="container flex flex-col md:flex-row gap-5 rounded-2xl p-5 overflow-hidden">
+<div class="left-panel flex-1 flex flex-col gap-5 p-5 rounded-xl">
+<h1 class="text-3xl font-bold text-center text-white">Calendar</h1>
+<div class="bg-gray-800 p-5 rounded-xl">
+<div class="flex justify-between items-center mb-4">
+<button id="prevMonth" class="animated-btn text-white text-2xl px-2 rounded-md hover:bg-gray-700">‹</button>
+<h2 id="currentMonthYear" class="text-xl font-medium"></h2>
+<button id="nextMonth" class="animated-btn text-white text-2xl px-2 rounded-md hover:bg-gray-700">›</button>
+</div>
+<div class="grid grid-cols-7 gap-1 text-center">
+<div class="font-bold">Su</div>
+<div class="font-bold">Mo</div>
+<div class="font-bold">Tu</div>
+<div class="font-bold">We</div>
+<div class="font-bold">Th</div>
+<div class="font-bold">Fr</div>
+<div class="font-bold">Sa</div>
+</div>
+<div class="calendar-grid grid grid-cols-7 gap-2 text-center mt-2">
+<!-- Days will be generated here -->
+</div>
+</div>
+</div>
+
+<div class="right-panel flex-1 flex flex-col gap-5 p-5 rounded-xl">
+<h1 id="selected-date-heading" class="text-3xl font-bold text-center text-white">Today's Tasks</h1>
+<ul class="task-list flex-1" id="task-list">
+<!-- Tasks will be injected here by JavaScript -->
+</ul>
+<div class="flex flex-col items-stretch gap-3">
+<input type="text" id="task-input" placeholder="Add a new task..." class="flex-grow p-3 rounded-lg bg-gray-800 text-white placeholder-gray-400 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-500"/>
+<div class="flex">
+<button class="animated-btn w-full px-5 py-3 rounded-lg bg-orange-500 text-white font-semibold hover:bg-orange-600 transition-colors" id="task-add-btn">Add</button>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+const taskList = document.getElementById('task-list');
+const taskInput = document.getElementById('task-input');
+const taskAddBtn = document.getElementById('task-add-btn');
+const calendarGrid = document.querySelector('.calendar-grid');
+const currentMonthYear = document.getElementById('currentMonthYear');
+const prevMonthBtn = document.getElementById('prevMonth');
+const nextMonthBtn = document.getElementById('nextMonth');
+const selectedDateHeading = document.getElementById('selected-date-heading');
+
+let tasks = JSON.parse(localStorage.getItem('tasks')) || {};
+let selectedDate = new Date();
+const today = new Date();
+
+function formatDate(date) {
+return date.toISOString().split('T')[0];
+}
+
+function renderTasks() {
+const selectedDateKey = formatDate(selectedDate);
+const dailyTasks = tasks[selectedDateKey] || [];
+taskList.innerHTML = '';
+if (dailyTasks.length === 0) {
+taskList.innerHTML = '<li class="text-center text-gray-400 mt-4">No tasks for this day.</li>';
+return;
+}
+
+dailyTasks.forEach((task, index) => {
+const li = document.createElement('li');
+li.className = `task-item flex items-center justify-between bg-gray-800 p-4 rounded-lg mb-2`;
+if (task.completed) {
+li.classList.add('completed');
+}
+
+li.innerHTML = `
+<div class="flex items-center flex-grow">
+<input type="checkbox" class="h-5 w-5 rounded-full accent-orange-500" data-index="${index}" ${task.completed ? 'checked' : ''}>
+<span class="ml-4">${task.text} ${task.completed ? '<span class="badge-pop">⭐</span>' : ''}</span>
+</div>
+<button class="delete-btn text-gray-400 hover:text-white" data-index="${index}">🗑️</button>
+`;
+taskList.appendChild(li);
+});
+}
+
+function saveTasks() {
+localStorage.setItem('tasks', JSON.stringify(tasks));
+}
+
+function renderCalendar() {
+const startDay = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1).getDay();
+const endDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate();
+
+currentMonthYear.textContent = selectedDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+selectedDateHeading.textContent = `Tasks for ${selectedDate.toLocaleDateString()}`;
+
+calendarGrid.innerHTML = '';
+
+for (let i = 0; i < startDay; i++) {
+calendarGrid.innerHTML += '<div></div>';
+}
+
+for (let i = 1; i <= endDate; i++) {
+const dayDiv = document.createElement('div');
+dayDiv.textContent = i;
+const fullDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), i);
+dayDiv.dataset.date = fullDate.toISOString();
+dayDiv.className = 'p-2 rounded-md cursor-pointer hover:bg-gray-700';
+
+if (i === today.getDate() && selectedDate.getMonth() === today.getMonth() && selectedDate.getFullYear() === today.getFullYear()) {
+dayDiv.classList.add('today');
+}
+
+if (fullDate.getDate() === selectedDate.getDate() && fullDate.getMonth() === selectedDate.getMonth() && fullDate.getFullYear() === selectedDate.getFullYear()) {
+dayDiv.classList.add('active');
+}
+
+dayDiv.addEventListener('click', () => {
+selectedDate = new Date(dayDiv.dataset.date);
+renderCalendar();
+renderTasks();
+});
+
+calendarGrid.appendChild(dayDiv);
+}
+}
+
+function addTask(text) {
+if (text) {
+const selectedDateKey = formatDate(selectedDate);
+if (!tasks[selectedDateKey]) {
+tasks[selectedDateKey] = [];
+}
+tasks[selectedDateKey].push({ text: text, completed: false });
+saveTasks();
+renderTasks();
+taskInput.value = '';
+}
+}
+
+taskAddBtn.addEventListener('click', () => {
+addTask(taskInput.value.trim());
+});
+
+taskList.addEventListener('click', (e) => {
+const target = e.target;
+if (target.classList.contains('delete-btn')) {
+const index = target.getAttribute('data-index');
+const selectedDateKey = formatDate(selectedDate);
+const taskItem = target.closest('.task-item');
+
+taskItem.classList.add('deleting');
+taskItem.addEventListener('animationend', () => {
+tasks[selectedDateKey].splice(index, 1);
+saveTasks();
+renderTasks();
+});
+}
+});
+
+taskList.addEventListener('change', (e) => {
+if (e.target.type === 'checkbox') {
+const index = e.target.getAttribute('data-index');
+const selectedDateKey = formatDate(selectedDate);
+tasks[selectedDateKey][index].completed = e.target.checked;
+saveTasks();
+renderTasks();
+}
+});
+
+prevMonthBtn.addEventListener('click', () => {
+selectedDate.setMonth(selectedDate.getMonth() - 1);
+renderCalendar();
+renderTasks();
+});
+
+nextMonthBtn.addEventListener('click', () => {
+selectedDate.setMonth(selectedDate.getMonth() + 1);
+renderCalendar();
+renderTasks();
+});
+
+window.onload = function() {
+renderCalendar();
+renderTasks();
+};
+</script>
+
+</body>
+</html>
